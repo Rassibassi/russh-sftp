@@ -9,6 +9,7 @@ The main idea of the project is to provide an implementation for interacting wit
 ## Examples
 - [Client example](https://github.com/AspectUnk/russh-sftp/blob/master/examples/client.rs)
 - [Simple server](https://github.com/AspectUnk/russh-sftp/blob/master/examples/server.rs)
+- [Full server with multi-user support](https://github.com/AspectUnk/russh-sftp/blob/master/examples/full_server.rs)
 
 ## What's ready?
 - [x] Basic packets
@@ -19,7 +20,7 @@ The main idea of the project is to provide an implementation for interacting wit
 - [x] Server side
 - [x] Simple server example
 - [x] Extension support: `limits@openssh.com`, `hardlink@openssh.com`, `fsync@openssh.com`, `statvfs@openssh.com`
-- [ ] Full server example
+- [x] Full server example
 - [ ] Unit tests
 - [ ] Workflow
 
