@@ -4,7 +4,7 @@ use russh::keys::ssh_key::rand_core::OsRng;
 use russh::server::{Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId};
 use russh_sftp::protocol::{
-    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, Status, StatusCode,
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode,
     Version,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use std::net::SocketAddr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 use tokio::sync::Mutex;
 
 const CONFIG_DIR: &str = ".sftp_server";
@@ -81,10 +81,27 @@ impl UserDatabase {
     }
 
     fn verify_user(&self, username: &str, public_key: &russh::keys::PublicKey) -> bool {
-        let key_str = public_key.to_openssh_string();
+        use log::debug;
         self.users
             .iter()
-            .any(|u| u.username == username && u.public_key == key_str)
+            .any(|u| {
+                if u.username != username {
+                    return false;
+                }
+                // Parse the stored public key and compare
+                match russh::keys::PublicKey::from_openssh(&u.public_key) {
+                    Ok(stored_key) => {
+                        // Compare only the key data, ignoring the comment
+                        let matches = stored_key.key_data() == public_key.key_data();
+                        debug!("Key comparison for user {}: matches={}",username, matches);
+                        matches
+                    }
+                    Err(e) => {
+                        debug!("Failed to parse stored key for user {}: {}", username, e);
+                        false
+                    }
+                }
+            })
     }
 
     fn list_users(&self) -> &[User] {
@@ -108,8 +125,8 @@ fn get_or_create_host_key() -> Result<russh::keys::PrivateKey> {
         info!("Generating new host key");
         fs::create_dir_all(CONFIG_DIR)?;
         let key = russh::keys::PrivateKey::random(&mut OsRng, russh::keys::Algorithm::Ed25519)?;
-        let key_str = key.to_openssh_string();
-        fs::write(&key_path, key_str)?;
+        let key_str = key.to_openssh(russh::keys::ssh_key::LineEnding::LF)?;
+        fs::write(&key_path, key_str.as_bytes())?;
         Ok(key)
     }
 }
@@ -180,6 +197,7 @@ impl russh::server::Handler for SshSession {
             warn!("Authentication failed for user: {}", user);
             Ok(Auth::Reject {
                 proceed_with_methods: None,
+                partial_success: false,
             })
         }
     }
@@ -237,6 +255,7 @@ impl russh::server::Handler for SshSession {
 
 struct SftpSession {
     version: Option<u32>,
+    #[allow(dead_code)]
     username: String,
     home_dir: PathBuf,
     open_files: HashMap<String, FileHandle>,
@@ -250,6 +269,7 @@ struct FileHandle {
 }
 
 struct DirHandle {
+    #[allow(dead_code)]
     path: PathBuf,
     entries: Vec<File>,
     position: usize,
@@ -259,6 +279,8 @@ impl SftpSession {
     fn new(username: String) -> Result<Self> {
         let home_dir = Path::new(DATA_DIR).join(&username);
         fs::create_dir_all(&home_dir)?;
+        // Canonicalize the home directory to ensure consistent path comparison
+        let home_dir = home_dir.canonicalize()?;
         info!("Created SFTP session for user '{}' with home dir {:?}", username, home_dir);
 
         Ok(Self {
@@ -331,6 +353,8 @@ impl SftpSession {
             size: Some(size),
             uid: Some(uid),
             gid: Some(gid),
+            user: None,
+            group: None,
             permissions: Some(permissions),
             atime,
             mtime,
@@ -400,7 +424,7 @@ impl russh_sftp::server::Handler for SftpSession {
         if pflags.contains(OpenFlags::TRUNCATE) {
             opts.truncate(true);
         }
-        if pflags.contains(OpenFlags::EXCLUSIVE) {
+        if pflags.contains(OpenFlags::EXCLUDE) {
             opts.create_new(true);
         }
 
@@ -919,7 +943,7 @@ fn add_user(username: &str, key_path: &str) -> Result<()> {
         .context("Failed to read SSH public key file")?;
 
     // Parse to validate it's a valid public key
-    let _key = russh::keys::parse_public_key_base64(&key_content.trim())
+    let _key = russh::keys::PublicKey::from_openssh(key_content.trim())
         .context("Invalid SSH public key format")?;
 
     let mut db = UserDatabase::load()?;
@@ -965,7 +989,7 @@ fn list_users() -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     env_logger::builder()
-        .filter_level(LevelFilter::Info)
+        .filter_level(LevelFilter::Debug)
         .init();
 
     let args: Vec<String> = std::env::args().collect();
