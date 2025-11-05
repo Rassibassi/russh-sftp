@@ -1,32 +1,30 @@
-# Russh SFTP
-SFTP subsystem supported server and client for [Russh](https://github.com/warp-tech/russh) and more!
+# Russh SFTP Workspace
 
-Crate can provide compatibility with anything that can provide the raw data stream in and out of the subsystem channel.\
-Implemented according to [version 3 specifications](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02) (most popular).
+This workspace contains SFTP implementations for Rust built on [Russh](https://github.com/warp-tech/russh).
 
-The main idea of the project is to provide an implementation for interacting with the protocol at any level.
+## Workspace Members
 
-## Examples
-- [Client example](https://github.com/AspectUnk/russh-sftp/blob/master/examples/client.rs)
-- [Simple server](https://github.com/AspectUnk/russh-sftp/blob/master/examples/server.rs)
-- [Full server with multi-user support](https://github.com/AspectUnk/russh-sftp/blob/master/examples/full_server.rs)
+### [russh-sftp-lib](./russh-sftp-lib)
+SFTP protocol library providing client and server implementations.
 
-## What's ready?
-- [x] Basic packets
-- [x] Extended packets
-- [x] Simplification for file attributes
-- [x] Client side
-- [x] Client example
-- [x] Server side
-- [x] Simple server example
-- [x] Extension support: `limits@openssh.com`, `hardlink@openssh.com`, `fsync@openssh.com`, `statvfs@openssh.com`
-- [x] Full server example
-- [ ] Unit tests
-- [ ] Workflow
+### [russh-sftp-server](./russh-sftp-server) ⭐ NEW
+Production-ready SFTP server binary with multi-user support.
 
-## Adopters
+## Quick Start
 
-- [kty](https://github.com/grampelberg/kty) - The terminal for Kubernetes.
+```bash
+# Build the server
+cargo build --release -p russh-sftp-server
 
-## Some words
-Thanks to [@Eugeny](https://github.com/Eugeny) (author of the [Russh](https://github.com/warp-tech/russh)) for his prompt help and finalization of Russh API
+# Add a user  
+./target/release/russh-sftp-server add-user alice ~/.ssh/id_ed25519.pub
+
+# Start server
+./target/release/russh-sftp-server start --port 2222
+```
+
+See [russh-sftp-server/README.md](./russh-sftp-server/README.md) for full documentation.
+
+## License
+
+Apache-2.0
